@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+	<meta charset="UTF-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+	<title>Snake Game</title>
+	<style>
+		* {
+			box-sizing: border-box;
+			margin: 0;
+			padding: 0;
+		}
+		body {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			min-height: 100vh;
+			background: linear-gradient(135deg, #0b3d91, #081a4b);
+			font-family: Arial, sans-serif;
+			color: #f0f0f0;
+		}
+		.container {
+			width: min(420px, 95vw);
+			text-align: center;
+			padding: 20px;
+			background: rgba(255, 255, 255, 0.08);
+			border: 1px solid rgba(255, 255, 255, 0.12);
+			border-radius: 20px;
+			box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+		}
+		h1 {
+			margin-bottom: 12px;
+			font-size: 2rem;
+			letter-spacing: 1px;
+		}
+		.info {
+			display: flex;
+			justify-content: space-between;
+			gap: 12px;
+			margin-bottom: 14px;
+			font-size: 0.95rem;
+		}
+		.info div {
+			flex: 1;
+			padding: 10px 12px;
+			background: rgba(255, 255, 255, 0.08);
+			border-radius: 12px;
+			border: 1px solid rgba(255, 255, 255, 0.14);
+		}
+		canvas {
+			width: 100%;
+			height: auto;
+			border-radius: 16px;
+			background: #111827;
+			display: block;
+			margin: 0 auto 18px;
+			box-shadow: inset 0 0 0 1px rgba(255,255,255,0.06);
+		}
+		.buttons {
+			display: flex;
+			justify-content: center;
+			gap: 10px;
+			flex-wrap: wrap;
+		}
+		button {
+			padding: 12px 18px;
+			border: none;
+			border-radius: 12px;
+			cursor: pointer;
+			font-weight: 700;
+			color: #111827;
+			background: #f1c40f;
+			transition: transform 0.2s ease, filter 0.2s ease;
+		}
+		button:hover {
+			transform: translateY(-1px);
+			filter: brightness(1.05);
+		}
+		.hint {
+			margin-top: 14px;
+			font-size: 0.9rem;
+			color: #d2d6dc;
+		}
+	</style>
+</head>
+<body>
+	<div class="container">
+		<h1>Snake Game</h1>
+		<div class="info">
+			<div>Score: <span id="score">0</span></div>
+			<div>Best: <span id="best">0</span></div>
+		</div>
+		<canvas id="gameCanvas" width="400" height="400"></canvas>
+		<div class="buttons">
+			<button id="startBtn">Boshlash</button>
+			<button id="pauseBtn">To'xtatish</button>
+		</div>
+		<p class="hint">Ishlatish: ↑ ↓ ← → tugmalari yoki W A S D.</p>
+	</div>
+
+	<script>
+		const canvas = document.getElementById('gameCanvas');
+		const ctx = canvas.getContext('2d');
+		const scoreEl = document.getElementById('score');
+		const bestEl = document.getElementById('best');
+		const startBtn = document.getElementById('startBtn');
+		const pauseBtn = document.getElementById('pauseBtn');
+
+		const gridSize = 20;
+		const tileCount = canvas.width / gridSize;
+		let snake = [{ x: 10, y: 10 }];
+		let velocity = { x: 0, y: 0 };
+		let apple = { x: 15, y: 15 };
+		let score = 0;
+		let bestScore = Number(localStorage.getItem('snakeBest') || '0');
+		let gameLoopId;
+		let gameRunning = false;
+		let paused = false;
+
+		bestEl.textContent = bestScore;
+
+		function resetGame() {
+			snake = [{ x: 10, y: 10 }];
+			velocity = { x: 1, y: 0 };
+			apple = randomApplePosition();
+			score = 0;
+			updateScore();
+			paused = false;
+			gameRunning = true;
+			if (gameLoopId) cancelAnimationFrame(gameLoopId);
+			nextFrame();
+		}
+
+		function randomApplePosition() {
+			let position;
+			while (!position || snake.some(segment => segment.x === position.x && segment.y === position.y)) {
+				position = {
+					x: Math.floor(Math.random() * tileCount),
+					y: Math.floor(Math.random() * tileCount)
+				};
+			}
+			return position;
+		}
+
+		function updateScore() {
+			scoreEl.textContent = score;
+			if (score > bestScore) {
+				bestScore = score;
+				bestEl.textContent = bestScore;
+				localStorage.setItem('snakeBest', bestScore);
+			}
+		}
+
+		function draw() {
+			ctx.fillStyle = '#0f172a';
+			ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+			ctx.fillStyle = '#f59e0b';
+			ctx.fillRect(apple.x * gridSize, apple.y * gridSize, gridSize, gridSize);
+
+			snake.forEach((segment, index) => {
+				ctx.fillStyle = index === 0 ? '#22c55e' : '#84cc16';
+				ctx.fillRect(segment.x * gridSize + 1, segment.y * gridSize + 1, gridSize - 2, gridSize - 2);
+			});
+		}
+
+		function moveSnake() {
+			const head = { x: snake[0].x + velocity.x, y: snake[0].y + velocity.y };
+
+			if (head.x < 0) head.x = tileCount - 1;
+			if (head.x >= tileCount) head.x = 0;
+			if (head.y < 0) head.y = tileCount - 1;
+			if (head.y >= tileCount) head.y = 0;
+
+			if (snake.some(segment => segment.x === head.x && segment.y === head.y)) {
+				gameOver();
+				return;
+			}
+
+			snake.unshift(head);
+			if (head.x === apple.x && head.y === apple.y) {
+				score += 1;
+				updateScore();
+				apple = randomApplePosition();
+			} else {
+				snake.pop();
+			}
+		}
+
+		function gameOver() {
+			gameRunning = false;
+			paused = false;
+			ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+			ctx.fillRect(0, 0, canvas.width, canvas.height);
+			ctx.fillStyle = '#f8fafc';
+			ctx.font = '24px Arial';
+			ctx.textAlign = 'center';
+			ctx.fillText('Oʻyin tugadi!', canvas.width / 2, canvas.height / 2 - 16);
+			ctx.font = '18px Arial';
+			ctx.fillText('Boshlash uchun tugmani bosing', canvas.width / 2, canvas.height / 2 + 18);
+		}
+
+		function nextFrame() {
+			if (!gameRunning || paused) return;
+			moveSnake();
+			draw();
+			gameLoopId = requestAnimationFrame(() => setTimeout(nextFrame, 120));
+		}
+
+		window.addEventListener('keydown', event => {
+			if (!gameRunning && !paused) return;
+			const key = event.key;
+			if (key === 'ArrowUp' || key === 'w' || key === 'W') {
+				if (velocity.y !== 1) velocity = { x: 0, y: -1 };
+			}
+			if (key === 'ArrowDown' || key === 's' || key === 'S') {
+				if (velocity.y !== -1) velocity = { x: 0, y: 1 };
+			}
+			if (key === 'ArrowLeft' || key === 'a' || key === 'A') {
+				if (velocity.x !== 1) velocity = { x: -1, y: 0 };
+			}
+			if (key === 'ArrowRight' || key === 'd' || key === 'D') {
+				if (velocity.x !== -1) velocity = { x: 1, y: 0 };
+			}
+		});
+
+		startBtn.addEventListener('click', () => {
+			resetGame();
+		});
+
+		pauseBtn.addEventListener('click', () => {
+			if (!gameRunning) return;
+			paused = !paused;
+			pauseBtn.textContent = paused ? "Davom ettirish" : "To'xtatish";
+			if (!paused) nextFrame();
+		});
+
+		draw();
+	</script>
+</body>
+</html>
